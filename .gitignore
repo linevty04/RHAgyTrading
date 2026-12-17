@@ -1,0 +1,65 @@
+# === Secrets, OAuth Tokens & Local Credentials (NEVER COMMIT) ===
+rh_credentials.json
+rh_credentials.refresh.lock
+*credentials*.json
+!rh_credentials.example.json
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+logs/oauth_url.txt
+
+# === Live Databases, Caches & Runtime State ===
+database/
+data/
+Options_Trading_Campaign/data_cache/
+Options_Trading_Campaign/database/
+Options_Trading_Campaign/logs/
+Options_Trading_Campaign/reports/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.lock
+rss_articles.json
+
+# === Logs & Historical Audit Ledgers ===
+logs/
+*.log
+*.log.*
+implementation_completion_report.md
+
+# === Python Virtual Environments & Caches ===
+.venv-control/
+.venv-ci/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# === Large Model Weights & External Binaries ===
+models/
+tools/
+glance/glance.exe
+glance/*.zip
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+*.gguf
+*.dll
+*.exe
+
+# === Local Backups, Scratch & Agent Metadata ===
+.upgrade/
+.agents/
+scratch/
+.DS_Store
+Thumbs.db

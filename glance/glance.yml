@@ -1,0 +1,364 @@
+server:
+  host: 127.0.0.1
+  port: 8080
+
+theme:
+  background-color: 220 21 8
+  contrast-multiplier: 1.25
+  primary-color: 158 78 52
+  positive-color: 145 75 50
+  negative-color: 0 78 62
+
+branding:
+  logo-text: "AGY QUANT ••••XXXX"
+  app-name: "Autonomous Campaign Command Center"
+  custom-footer: |
+    <p>Autonomous Quantitative Campaign Telemetry · Account ••••XXXX (Options-Centric Sniper Architecture | 36 Core Chains | 70/30 Barbell · 30% Survival Floor $1,000+ · Level 2 Cash-Backed Options · FINRA Rule 4210 Intraday Margin Governor) · Read-Only SQLite ?mode=ro</p>
+
+pages:
+  # =========================================================================
+  # PAGE 1: AUTONOMOUS COMMAND CENTER (ACCOUNT ••••XXXX)
+  # =========================================================================
+  - name: Command Center (••••XXXX)
+    slug: command-center
+    width: wide
+    head-widgets:
+      - type: extension
+        url: http://127.0.0.1:8765/widget/portfolio
+        allow-potentially-dangerous-html: true
+        cache: 5s
+
+      - type: extension
+        url: http://127.0.0.1:8765/widget/barbell-treasury
+        allow-potentially-dangerous-html: true
+        cache: 5s
+
+      - type: extension
+        url: http://127.0.0.1:8765/widget/options-greeks
+        allow-potentially-dangerous-html: true
+        cache: 5s
+
+      - type: markets
+        title: Options-Centric Sniper Architecture (36 Core Chains | 70/30 Barbell) — Core Index & Liquid Chain Benchmarks
+        cache: 1m
+        markets:
+          - symbol: SPY
+            name: S&P 500 ETF (Core)
+          - symbol: QQQ
+            name: Nasdaq 100 ETF (Core)
+          - symbol: IWM
+            name: Russell 2000 ETF (Core)
+          - symbol: SMH
+            name: VanEck Semis ETF (Core)
+          - symbol: TLT
+            name: 20+ Yr Treasury ETF (Core)
+          - symbol: GLD
+            name: SPDR Gold Trust (Core)
+          - symbol: IBIT
+            name: iShares Bitcoin ETF (Core)
+          - symbol: NVDA
+            name: NVIDIA Corp (Core)
+          - symbol: AAPL
+            name: Apple Inc (Core)
+          - symbol: MSFT
+            name: Microsoft Corp (Core)
+          - symbol: AMZN
+            name: Amazon.com (Core)
+          - symbol: GOOGL
+            name: Alphabet Inc (Core)
+          - symbol: META
+            name: Meta Platforms (Core)
+          - symbol: TSLA
+            name: Tesla Inc (Core)
+          - symbol: AMD
+            name: Adv Micro Devices (Core)
+          - symbol: PLTR
+            name: Palantir Tech (Core)
+          - symbol: SOFI
+            name: SoFi Tech (Core)
+          - symbol: APLD
+            name: Applied Digital (Core)
+          - symbol: O
+            name: Realty Income (Core)
+
+    columns:
+      - size: small
+        widgets:
+          - type: clock
+            hour-format: 12h
+            timezones:
+              - timezone: America/New_York
+                label: NYSE / Nasdaq / Options (ET)
+              - timezone: UTC
+                label: Controller Ledger (UTC)
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/schedules
+            allow-potentially-dangerous-html: true
+            cache: 5s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/actions-audit
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+      - size: full
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/battle-plan
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/options-harvester
+            allow-potentially-dangerous-html: true
+            cache: 5s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/options-leaderboard
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/fpt-harvester
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/ci-foundation-lab
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/options-radar
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+      - size: small
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/qtpo-kelly
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/osint-catalysts
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+  # =========================================================================
+  # PAGE 2: OSINT, NEWS, CONTRACTS, SEC FILINGS & LOCAL LLM INTELLIGENCE
+  # =========================================================================
+  - name: OSINT, News & GPU Q-Lab
+    slug: osint-dashboard
+    width: wide
+    head-widgets:
+      - type: extension
+        url: http://127.0.0.1:8765/widget/osint-catalysts
+        allow-potentially-dangerous-html: true
+        cache: 10s
+
+    columns:
+      - size: small
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/contract-awards
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/sec-filings
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+      - size: full
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/nlp-intelligence
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: rss
+            title: Live Verified <24h Financial & Catalyst Wire (19 Active Feeds + Smart HeadlineFeed)
+            limit: 18
+            collapse-after: 8
+            cache: 3m
+            feeds:
+              - url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114
+                title: CNBC Top News
+              - url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664
+                title: CNBC Finance
+              - url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910
+                title: CNBC Technology
+              - url: https://feeds.content.dowjones.io/public/rss/mw_topstories
+                title: MarketWatch Top
+              - url: https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines
+                title: MarketWatch Realtime
+              - url: https://seekingalpha.com/market_currents.xml
+                title: SeekingAlpha Currents
+              - url: https://www.investing.com/rss/news.rss
+                title: Investing.com News
+              - url: https://feeds.content.dowjones.io/public/rss/mw_marketpulse
+                title: MarketWatch Pulse
+              - url: https://rss.nytimes.com/services/xml/rss/nyt/Business.xml
+                title: NYT Business
+              - url: https://www.ft.com/rss/home
+                title: Financial Times
+              - url: https://feeds.a.dj.com/rss/RSSMarketsMain.xml
+                title: WSJ Markets
+              - url: https://www.statnews.com/feed/
+                title: StatNews Biotech
+
+      - size: small
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/sediment-trust
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+          - type: monitor
+            title: Local AI, Telemetry & OSINT Endpoint Health
+            cache: 15s
+            sites:
+              - title: Read-Only Campaign Telemetry Server (:8765)
+                url: http://127.0.0.1:8765/health
+              - title: Glance Dashboard Web Server (:8080)
+                url: http://127.0.0.1:8080/
+              - title: Local Ollama Qwen2.5-7B-Instruct Engine (:11435)
+                url: http://127.0.0.1:11435/api/tags
+
+  # =========================================================================
+  # PAGE 3: WORKFLOW OVERVIEW (LIVE EXECUTION PIPELINE, GATES & REGRESSION)
+  # =========================================================================
+  - name: Workflow Overview
+    slug: workflow-overview
+    width: wide
+    head-widgets:
+      - type: extension
+        url: http://127.0.0.1:8765/widget/workflow-diagram
+        allow-potentially-dangerous-html: true
+        cache: 10s
+
+    columns:
+      - size: small
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/workflow-gates
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/portfolio
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+      - size: full
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/workflow-stages
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/historical-regression
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+      - size: small
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/actions-audit
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/options-radar
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+  # =========================================================================
+  # PAGE 4: SYSTEM ARCHITECTURE (HARDWARE, 5-DB SQLITE WAL, PHYSICS & DAEMONS)
+  # =========================================================================
+  - name: System Architecture
+    slug: system-architecture
+    width: wide
+    head-widgets:
+      - type: extension
+        url: http://127.0.0.1:8765/widget/system-architecture
+        allow-potentially-dangerous-html: true
+        cache: 10s
+
+    columns:
+      - size: small
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/schedules
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/sediment-trust
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+      - size: full
+        widgets:
+          - type: extension
+            url: http://127.0.0.1:8765/widget/ci-foundation-lab
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/qtpo-kelly
+            allow-potentially-dangerous-html: true
+            cache: 15s
+
+          - type: extension
+            url: http://127.0.0.1:8765/widget/fpt-harvester
+            allow-potentially-dangerous-html: true
+            cache: 10s
+
+      - size: small
+        widgets:
+          - type: monitor
+            title: All 19 Telemetry & Dashboard Routes Health Check
+            cache: 15s
+            sites:
+              - title: Glance Dashboard Root (:8080)
+                url: http://127.0.0.1:8080/
+              - title: Telemetry Health (:8765/health)
+                url: http://127.0.0.1:8765/health
+              - title: Widget · System Architecture
+                url: http://127.0.0.1:8765/widget/system-architecture
+              - title: Widget · Mamba-3 Foundation Lab
+                url: http://127.0.0.1:8765/widget/ci-foundation-lab
+              - title: Widget · Workflow Diagram
+                url: http://127.0.0.1:8765/widget/workflow-diagram
+              - title: Widget · Workflow Stages
+                url: http://127.0.0.1:8765/widget/workflow-stages
+              - title: Widget · Workflow Gates
+                url: http://127.0.0.1:8765/widget/workflow-gates
+              - title: Widget · Historical Regression
+                url: http://127.0.0.1:8765/widget/historical-regression
+              - title: Widget · Portfolio Balance Sheet
+                url: http://127.0.0.1:8765/widget/portfolio
+              - title: Widget · Schedules & Daemons
+                url: http://127.0.0.1:8765/widget/schedules
+              - title: Widget · FPT Capital Harvester
+                url: http://127.0.0.1:8765/widget/fpt-harvester
+              - title: Widget · QTPO & Kelly Memory
+                url: http://127.0.0.1:8765/widget/qtpo-kelly
+              - title: Widget · Options Radar
+                url: http://127.0.0.1:8765/widget/options-radar
+              - title: Widget · OSINT & Cyber KEV
+                url: http://127.0.0.1:8765/widget/osint-catalysts
+              - title: Widget · Federal Contracts
+                url: http://127.0.0.1:8765/widget/contract-awards
+              - title: Widget · SEC EDGAR Filings
+                url: http://127.0.0.1:8765/widget/sec-filings
+              - title: Widget · Qwen2.5 Grounded NLP
+                url: http://127.0.0.1:8765/widget/nlp-intelligence
+              - title: Widget · Bayesian Sediment Trust
+                url: http://127.0.0.1:8765/widget/sediment-trust
+              - title: Widget · Actions & Order Audit
+                url: http://127.0.0.1:8765/widget/actions-audit

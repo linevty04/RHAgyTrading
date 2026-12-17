@@ -1,0 +1,22 @@
+{
+  "feeds": [
+    {"name": "CNBC Finance", "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664", "category": "markets", "domain": "cnbc.com"},
+    {"name": "CNBC Markets", "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258", "category": "markets", "domain": "cnbc.com"},
+    {"name": "MarketWatch Top Stories", "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories", "category": "markets", "domain": "marketwatch.com"},
+    {"name": "WSJ Markets", "url": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", "category": "markets", "domain": "wsj.com"},
+    {"name": "SeekingAlpha Market Currents", "url": "https://seekingalpha.com/market_currents.xml", "category": "markets", "domain": "seekingalpha.com"},
+    {"name": "Investing.com News", "url": "https://www.investing.com/rss/news.rss", "category": "markets", "domain": "investing.com"},
+    {"name": "Nasdaq Markets", "url": "https://www.nasdaq.com/feed/rssoutbound?category=Markets", "category": "markets", "domain": "nasdaq.com"},
+    {"name": "PR Newswire News Releases", "url": "https://www.prnewswire.com/rss/news-releases-list.rss", "category": "wire", "domain": "prnewswire.com"},
+    {"name": "PR Newswire Financial Services", "url": "https://www.prnewswire.com/rss/financial-services-latest-news/financial-services-latest-news-list.rss", "category": "wire", "domain": "prnewswire.com"},
+    {"name": "PR Newswire Business Technology", "url": "https://www.prnewswire.com/rss/business-technology-latest-news/business-technology-latest-news-list.rss", "category": "wire", "domain": "prnewswire.com"},
+    {"name": "PR Newswire Health & Pharma", "url": "https://www.prnewswire.com/rss/health-latest-news/health-latest-news-list.rss", "category": "catalyst", "domain": "prnewswire.com"},
+    {"name": "GlobeNewswire Public Companies", "url": "https://news.google.com/rss/search?q=site:globenewswire.com+when:1d&hl=en-US&gl=US&ceid=US:en", "category": "wire", "domain": "globenewswire.com"},
+    {"name": "Business Wire Press Releases", "url": "https://news.google.com/rss/search?q=site:businesswire.com+when:1d&hl=en-US&gl=US&ceid=US:en", "category": "wire", "domain": "businesswire.com"},
+    {"name": "SEC EDGAR 8-K Filings", "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&company=&dateb=&owner=include&start=0&count=40&output=atom", "category": "regulatory", "domain": "sec.gov"},
+    {"name": "SEC EDGAR Form 4 Filings", "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&company=&dateb=&owner=only&start=0&count=40&output=atom", "category": "regulatory", "domain": "sec.gov"},
+    {"name": "FDA Press Releases", "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml", "category": "regulatory", "domain": "fda.gov"},
+    {"name": "FDA Drug Approvals & News", "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/drugs/rss.xml", "category": "regulatory", "domain": "fda.gov"},
+    {"name": "Yahoo Finance Core Headlines", "url": "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SPY,QQQ,NVDA,AMD,INTC,SMCI,IREN,WULF,MARA,PLTR&region=US&lang=en-US", "category": "markets", "domain": "finance.yahoo.com"}
+  ]
+}

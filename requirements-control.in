@@ -1,0 +1,4 @@
+# Install in a dedicated environment, then freeze requirements-control.lock.txt.
+numpy>=1.26,<3
+exchange_calendars>=4.5,<5
+tzdata>=2025.1
