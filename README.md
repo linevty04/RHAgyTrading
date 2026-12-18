@@ -6,27 +6,21 @@
 
 ---
 
-## Live Glance Command Center Screenshots
+## Live Glance Command Center (Full-Page Screenshots)
 
-The stack serves a strictly read-only (`?mode=ro`) 4-tab web dashboard via [Glance](https://github.com/glanceapp/glance) on `http://127.0.0.1:8080` backed by `glance/campaign_telemetry_server.py` on `http://127.0.0.1:8765` (22 live HTML widget routes + JSON APIs).
+The stack serves a strictly read-only (`?mode=ro`) 4-tab web dashboard via [Glance](https://github.com/glanceapp/glance) on `http://127.0.0.1:8080` backed by `glance/campaign_telemetry_server.py` on `http://127.0.0.1:8765` (22 live HTML widget routes + JSON APIs). Click any screenshot to view it at full resolution.
 
-### 1. Command Center — Balance Sheet, Barbell Treasury & Greeks Corridor
-![Command Center Overview](docs/screenshots/01_command_center_overview.png)
+### 1. Command Center — Full Page (Balance Sheet, Barbell Treasury, Workers, Battle Plan, SOTA Engines, DS-1..DS-7, Options & Mamba-3)
+![Command Center Full Page](docs/screenshots/01_command_center_full.png)
 
-### 2. Live 24/7 Worker Heartbeats, Next-Session Battle Plan & QTPO Frontier
-![Command Center Workers & Battle Plan](docs/screenshots/02_command_center_battle_plan_and_workers.png)
+### 2. OSINT, News & GPU Q-Lab — Full Page (SEC EDGAR, Federal Contracts, CISA KEV, Qwen2.5-7B NLP, Live Wire & Sediment Trust)
+![OSINT News and GPU Q-Lab Full Page](docs/screenshots/02_osint_news_and_qlab_full.png)
 
-### 3. Frontier SOTA Engines, Downtime Superintelligence (DS-1..DS-7) & Order Audit
-![Frontier SOTA Engines & Downtime Pipeline](docs/screenshots/06_sota_engines_and_downtime_pipeline.png)
+### 3. Workflow Overview — Full Page (6-Stage Topology, 10-Gate Risk State Machine, Pipeline Counters & Historical Regression)
+![Workflow Overview Full Page](docs/screenshots/03_workflow_overview_full.png)
 
-### 4. OSINT, SEC EDGAR, Federal Contracts, CISA KEV & Local Qwen2.5-7B NLP
-![OSINT News and GPU Q-Lab](docs/screenshots/03_osint_news_and_qlab.png)
-
-### 5. Interactive 6-Stage Workflow Topology & Live Data-Flow Graph
-![Workflow Topology](docs/screenshots/04_workflow_topology.png)
-
-### 6. Hardware Topology, 5-Database SQLite WAL Inventory & Stochastic Physics
-![System Architecture & Physics](docs/screenshots/05_system_architecture_and_physics.png)
+### 4. System Architecture — Full Page (RTX 4080 Hardware, 5-DB SQLite WAL Inventory, Stochastic Physics, Mamba-3, QTPO & Health Checks)
+![System Architecture Full Page](docs/screenshots/04_system_architecture_full.png)
 
 ---
 
