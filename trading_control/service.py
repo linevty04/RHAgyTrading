@@ -5177,8 +5177,8 @@ class Controller:
                                 _ent_sess_eq = str(_raw_ent_ts)[:10]
                     _opened_same_eq = bool(_ent_sess_eq and _sess_d_eq and _ent_sess_eq == _sess_d_eq)
                     _is_emerg_eq = reason in ('stop', 'sim_divergence_stop') and (cost_val <= 0 or float(m.get('stop') or 0.0) <= cost_val)
-                    if is_pattern_shape_pos and _opened_same_eq and not _is_emerg_eq:
-                        LOG.info('Pattern-shape swing %s deferring same-session profit exit to T+1 (0 PDT tokens)', symbol)
+                    if (is_pattern_shape_pos or (is_sniper_eq_pos and _acct_eq_pdt < _min_eq_4210)) and _opened_same_eq and not _is_emerg_eq:
+                        LOG.info('Tactical swing %s deferring same-session profit exit to T+1 (0 PDT/GFV tokens)', symbol)
                         continue
                     _eq_pdt_gov = PDTGovernor(config=self.config, db_path=self.root / 'database/control.db')
                     _eq_pdt_ok, _eq_pdt_rsn = _eq_pdt_gov.check_exit_permission(
@@ -5821,7 +5821,9 @@ class Controller:
             return []
         equity = float(account.get('equity') or 0.0)
         min_eq_4210 = float(self.config.get('intraday_margin_min_equity_usd', 2000.0))
-        if equity < min_eq_4210:
+        allow_sub2k_swing = bool(self.config.get('high_score_equity_allow_sub2k_swing', False))
+        is_sub2k_swing_mode = bool(equity < min_eq_4210 and allow_sub2k_swing)
+        if equity < min_eq_4210 and not allow_sub2k_swing:
             return []
         eod_win_min = float(self.config.get('high_score_equity_eod_lock_window_minutes', 35.0))
         mins_to_close = self._compute_mins_to_close(session, account=account)
@@ -5829,6 +5831,7 @@ class Controller:
             return []
 
         # Require FINRA Rule 4210 abundant intraday tokens so same-day T+0 profit can be taken legally
+        # (sub-$2,000 swing mode explicitly defers same-session profit exits to T+1 to prevent PDT/GFV violations)
         pdt_gov = PDTGovernor(config=self.config, db_path=self.root / 'database/control.db')
         raw_orders_pdt = list((account or {}).get('orders') or [])
         if bool(self.config.get('apply_limited_margin_activation_floor', True)):
@@ -5847,7 +5850,7 @@ class Controller:
             pdt_status.get('discretionary_tokens_remaining', 0) > 1
             and pdt_status.get('intraday_equity_ok', True)
         )
-        if not abundant_intraday_tokens:
+        if not is_sub2k_swing_mode and not abundant_intraday_tokens:
             return []
 
         reg_name_sz = str((market_regime or {}).get('regime') or 'NEUTRAL_ROTATION').upper()
@@ -5899,13 +5902,25 @@ class Controller:
         ), 2)
         acct_cash = float(account.get('cash') if account.get('cash') is not None else account.get('buying_power') or 0.0)
         bp_avail = float(account.get('buying_power') or 0.0)
+        unset_hs = float(account.get('unsettled_funds') or 0.0)
+        is_lim_margin_hs = bool(account.get('limited_margin')) or str(account.get('account_type', '')) == 'limited_margin'
+        if (
+            cash_floor <= 0.0
+            and bool(self.config.get('limited_margin_unsettled_enabled', True))
+            and is_lim_margin_hs
+            and unset_hs > 0.0
+        ):
+            eff_cash_hs = min(bp_avail, acct_cash + unset_hs)
+        else:
+            eff_cash_hs = min(bp_avail, acct_cash)
         eff_reserve = self.effective_cash_reserve(account, high_confidence=True)
-        cash_above_floor = max(0.0, min(bp_avail, acct_cash) - cash_reserved - cash_floor)
+        cash_above_floor = max(0.0, eff_cash_hs - cash_reserved - cash_floor)
         bp_after_reserve = max(0.0, bp_avail - cash_reserved - eff_reserve)
         per_slot_cap = round(max_sleeve_usd / max(1, max_sniper_pos) * 1.10, 2) if max_sniper_pos >= 2 else max_sleeve_usd
         sniper_cash_room = min(sleeve_room, per_slot_cap, cash_above_floor, bp_after_reserve)
         min_sniper_notional = float(self.config.get('high_score_equity_min_notional_usd', 75.0))
-        if sniper_cash_room < min_sniper_notional:
+        can_try_hs_recirc = bool(is_bull_exp_sz and sleeve_room >= min_sniper_notional and cash_floor <= 0.0)
+        if sniper_cash_room < min_sniper_notional and not can_try_hs_recirc:
             return []
 
         from .risk import check_discovery_veto, is_crypto_symbol
@@ -6200,6 +6215,33 @@ class Controller:
                     eff_slot_cash_room / entry_limit_px,
                 ))
                 if qty <= 0 or (qty * entry_limit_px) < min_sniper_notional:
+                    if can_try_hs_recirc and (posterior >= 0.80 or comp_score >= 0.80):
+                        target_slot_notional = min(
+                            sleeve_room,
+                            round(per_slot_cap * apex_eq_mult, 2),
+                            issuer_room,
+                            theme_room,
+                            max(min_sniper_notional, entry_limit_px),
+                        )
+                        needed_hs_cash = max(0.0, target_slot_notional - max(0.0, min(cash_above_floor, bp_after_reserve)))
+                        if needed_hs_cash >= 25.0 and target_slot_notional >= max(min_sniper_notional, entry_limit_px):
+                            recirc_hs = self._propose_recirculation_trim(
+                                account,
+                                needed_hs_cash,
+                                symbol,
+                                max(posterior, comp_score),
+                                session,
+                                market_hours,
+                                is_extended,
+                                for_option=False,
+                                dynamic_scale=apex_eq_mult,
+                                has_catalyst=(cat_val >= 0.60),
+                                physics_map=physics_map,
+                            )
+                            if recirc_hs:
+                                sniper_proposals.append(recirc_hs)
+                                if recirc_hs['result'].get('state') != 'blocked' and not recirc_hs['result'].get('duplicate'):
+                                    return sniper_proposals
                     continue
                 exp_net_profit = round(qty * entry_limit_px * net_exp_ret, 2)
                 min_hs_exp_usd = float(self.config.get('high_score_equity_min_expected_profit_usd', 0.0))
@@ -6646,6 +6688,23 @@ class Controller:
             for sym_p, meta_p in (self._get_active_pattern_shape_equities(account) or {}).items():
                 if str((meta_p or {}).get('session') or '')[:10] == sess_date_str:
                     pdt_locked.add(str(sym_p).upper())
+            for sym_s, meta_s in (self._get_active_intraday_sniper_equities(account) or {}).items():
+                if str((meta_s or {}).get('session') or '')[:10] == sess_date_str:
+                    pdt_locked.add(str(sym_s).upper())
+
+        # Exempt active tactical sleeve positions from OMNI 15:35 ET legacy-equity auto-liquidation
+        tactical_exempt = set()
+        for sym_s in (self._get_active_intraday_sniper_equities(account, prune=False) or {}).keys():
+            tactical_exempt.add(str(sym_s).upper())
+        for sym_p in (self._get_active_pattern_shape_equities(account, prune=False) or {}).keys():
+            tactical_exempt.add(str(sym_p).upper())
+        for sym_pm, pm_val in (self.ledger.get('protection') or {}).items():
+            if isinstance(pm_val, dict) and (
+                pm_val.get('is_intraday_sniper')
+                or pm_val.get('is_pattern_shape')
+                or pm_val.get('source') in ('high_score_equity_intraday', 'pattern_shape_swing')
+            ):
+                tactical_exempt.add(str(sym_pm).upper())
 
         pending_rows = self.ledger.pending()
         cash_reserved = sum(float(r.get('cash') or 0.0) for r in pending_rows)
@@ -6657,7 +6716,18 @@ class Controller:
             equity * float(self.config.get('hard_cash_floor_nav_fraction', 0.0) or 0.0),
         ), 2)
         eff_reserve = self.effective_cash_reserve(account, high_confidence=True)
-        avail_cash = max(0.0, min(buying_power, acct_cash) - cash_reserved - eff_reserve - hard_cash_floor)
+        unset_omni = float(account.get('unsettled_funds') or 0.0)
+        is_lim_margin_omni = bool(account.get('limited_margin')) or str(account.get('account_type', '')) == 'limited_margin'
+        if (
+            hard_cash_floor <= 0.0
+            and bool(self.config.get('limited_margin_unsettled_enabled', True))
+            and is_lim_margin_omni
+            and unset_omni > 0.0
+        ):
+            eff_cash_omni = min(buying_power, acct_cash + unset_omni)
+        else:
+            eff_cash_omni = min(buying_power, acct_cash)
+        avail_cash = max(0.0, eff_cash_omni - cash_reserved - eff_reserve - hard_cash_floor)
 
         plan = plan_omni_rebalance_orders(
             target_weights,
@@ -6667,6 +6737,7 @@ class Controller:
             quotes=live_q_map,
             pdt_locked_symbols=pdt_locked,
             recently_sold_symbols=recently_sold_symbols,
+            exempt_symbols=tactical_exempt,
             rotate_legacy_equities=bool(self.config.get('omni_rotate_legacy_equities', True)),
             min_trade_usd=float(self.config.get('omni_min_trade_usd', 80.0)),
             fee_buffer_frac=float(self.config.get('omni_fee_buffer_fraction', 0.005)),
@@ -12079,14 +12150,37 @@ class Controller:
                 active_sniper_recirc.add(_sp_s_r)
         prot_marks_recirc = self.ledger.get('protection') or {}
         held_eq_sim_recirc = ((self.ledger.get('held_equity_sim_monitor') or {}).get('equities') or {})
+        from .equity_sim_tracker import LOW_BETA_DEFENSIVE_SYMBOLS as _LOW_BETA_DEF_SYMS
+        mkt_reg_recirc = self.ledger.get('macro_regime') or self.compute_market_regime(account=account, physics_map=physics_map)
+        _reg_recirc_str = str((mkt_reg_recirc or {}).get('regime') or '').upper()
+        _p_bull_recirc = float((mkt_reg_recirc or {}).get('p_bull') if (mkt_reg_recirc or {}).get('p_bull') is not None else (1.0 if _reg_recirc_str == 'BULL_EXPANSION' else 0.0))
+        is_bull_expansion_recirc = bool(
+            _reg_recirc_str == 'BULL_EXPANSION'
+            and not bool((mkt_reg_recirc or {}).get('is_bearish'))
+            and _p_bull_recirc >= 0.85
+        )
+        allow_defensive_omni_rotate = bool(is_bull_expansion_recirc and (for_option or candidate_posterior >= 0.78))
         # SOTA Operation Fast & Hard Swing Shield (Dec 7, 2026):
         # Never allow capital_recirculation_harvester to cannibalize active pattern_shape_swing
         # positions (managed strictly by their T+1..T+3 Step-Floor Runner & protective stops).
+        # OMNI positions are shielded EXCEPT sleeping low-beta defensive cash-proxies (e.g. UUP/SHY/TLT/XLP)
+        # during confirmed BULL_EXPANSION (p_bull >= 0.85) when funding strictly higher-EV options or breakouts.
         active_ps_recirc = set((self.ledger.get('pattern_shape_equities') or {}).keys())
-        active_ps_recirc |= set((self.ledger.get('omni_all_weather_positions') or {}).keys())
+        for _om_sym in (self.ledger.get('omni_all_weather_positions') or {}).keys():
+            _om_su = str(_om_sym)
+            if allow_defensive_omni_rotate and _om_su.upper() in _LOW_BETA_DEF_SYMS:
+                continue
+            active_ps_recirc.add(_om_su)
         for _pm_sym, _pm_val in prot_marks_recirc.items():
-            if isinstance(_pm_val, dict) and (_pm_val.get('is_pattern_shape') or _pm_val.get('source') == 'pattern_shape_swing' or _pm_val.get('is_omni_all_weather') or _pm_val.get('source') == 'omni_all_weather_trinity'):
-                active_ps_recirc.add(str(_pm_sym))
+            if not isinstance(_pm_val, dict):
+                continue
+            _pm_s = str(_pm_sym)
+            if _pm_val.get('is_pattern_shape') or _pm_val.get('source') == 'pattern_shape_swing':
+                active_ps_recirc.add(_pm_s)
+            elif _pm_val.get('is_omni_all_weather') or _pm_val.get('source') == 'omni_all_weather_trinity':
+                if allow_defensive_omni_rotate and _pm_s.upper() in _LOW_BETA_DEF_SYMS:
+                    continue
+                active_ps_recirc.add(_pm_s)
         pdt_thresh_recirc = float(self.config.get('pdt_equity_threshold', 25000.0))
         is_pdt_restricted_recirc = float(account.get('equity') or 0.0) < pdt_thresh_recirc
         ny_tz_recirc = zoneinfo.ZoneInfo('America/New_York')
@@ -12135,7 +12229,8 @@ class Controller:
                 avg_cost = float(pos.get('average_cost') or 0.0)
                 bid = float(q.get('bid') or 0.0)
                 # Pillar 4 Gittins Velocity Shield: never prematurely clip active high-velocity winners at small <+3.5% gains
-                if not allow_weak_earner_pivot and min_profit_mult < 1.022 and avg_cost > 0:
+                # Exclude low-beta defensive cash-proxies (UUP/SHY/TLT/XLP etc.) during confirmed BULL_EXPANSION!
+                if not allow_weak_earner_pivot and min_profit_mult < 1.022 and avg_cost > 0 and not (is_bull_expansion_recirc and sym.upper() in _LOW_BETA_DEF_SYMS):
                     sym_m_r = prot_marks_recirc.get(sym) or {}
                     sym_sim_r = held_eq_sim_recirc.get(sym) or {}
                     g_bps_r = float(sym_sim_r.get('gittins_bps_per_hr') if sym_sim_r.get('gittins_bps_per_hr') is not None else (sym_m_r.get('gittins_bps_per_hr') or 0.0))
@@ -12433,7 +12528,7 @@ class Controller:
                                 continue
                             sym_m_g = prot_marks_recirc.get(ps_g) or {}
                             sym_sim_g = held_eq_sim_recirc.get(ps_g) or {}
-                            if sym_m_g.get('protect_from_recirc_trim') or sym_sim_g.get('protect_from_recirc_trim'):
+                            if (not is_bull_expansion_recirc) and (sym_m_g.get('protect_from_recirc_trim') or sym_sim_g.get('protect_from_recirc_trim')):
                                 continue
                             p_avg_g = float(pd_g.get('average_cost') or 0.0)
                             p_qty_g = float(pd_g.get('quantity') or 0.0)
@@ -12451,7 +12546,8 @@ class Controller:
                                     sigma_annual=max(0.08, v20_g * math.sqrt(252.0)),
                                     tp_first_prob=0.45,
                                 )
-                            if float(g_idx) < 2.0:
+                            max_g_rotate = 12.0 if is_bull_expansion_recirc else 2.0
+                            if float(g_idx) < max_g_rotate:
                                 u_pct_g = ((p_bid_g - p_avg_g) / p_avg_g) * 100.0
                                 gittins_sleepers.append((float(g_idx), (ps_g, 'TRIM_STAGNANT_CAPITAL', 0.35, u_pct_g, 0.50)))
                         gittins_sleepers.sort(key=lambda t: t[0])
@@ -16197,9 +16293,10 @@ class Controller:
             for p in proposals
         )
         _omni_primary = bool(self.config.get('omni_all_weather_enabled', False)) and bool(self.config.get('omni_all_weather_primary_allocator', False))
+        _allow_hs_alongside_omni = bool(self.config.get('high_score_equity_allow_alongside_omni', False))
         if (
             not equity_entries_enabled
-            and not _omni_primary
+            and (not _omni_primary or _allow_hs_alongside_omni)
             and not has_live_opt_prop
             and bool(self.config.get('high_score_equity_intraday_enabled', False))
             and not is_extended

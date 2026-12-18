@@ -1437,7 +1437,7 @@ class RiskManager:
                     return _rej(reason, binding=g_bind, limits=effective_limits)
         if intent.asset == 'equity' and intent.effect == 'open' and intent.strategy_id == 'high_score_equity_intraday':
             min_eq_4210 = float(cfg.get('intraday_margin_min_equity_usd', 2000.0))
-            if equity < min_eq_4210:
+            if equity < min_eq_4210 and not bool(cfg.get('high_score_equity_allow_sub2k_swing', False)):
                 return _rej('High-score intraday equity requires FINRA 4210 minimum equity floor', binding='finra_4210_floor', limits=effective_limits)
             cash_floor = round(max(
                 float(cfg.get('cash_floor_usd', 1000.0)),
@@ -1445,7 +1445,18 @@ class RiskManager:
                 hard_cash_floor,
             ), 2)
             acct_cash_eq = acct_cash_fresh
-            if (min(buying_power, acct_cash_eq) - cash_reserved - cash) < cash_floor - 1e-6:
+            unset_eq = float(account.get('unsettled_funds') or 0.0)
+            is_lim_margin_eq = bool(account.get('limited_margin')) or str(account.get('account_type', '')) == 'limited_margin'
+            if (
+                cash_floor <= 0.0
+                and bool(cfg.get('limited_margin_unsettled_enabled', True))
+                and is_lim_margin_eq
+                and unset_eq > 0.0
+            ):
+                eff_cash_eq = min(buying_power, acct_cash_eq + unset_eq)
+            else:
+                eff_cash_eq = min(buying_power, acct_cash_eq)
+            if (eff_cash_eq - cash_reserved - cash) < cash_floor - 1e-6:
                 b_cf = 'hard_cash_floor' if (has_hard_cash_floor and hard_cash_floor >= cash_floor - 1e-6) else 'cash_floor'
                 return _rej('High-score intraday equity breaches untouchable cash floor', binding=b_cf, limits=effective_limits)
             sniper_map = self.ledger.get('intraday_sniper_equities') or {}

@@ -227,8 +227,11 @@ class TestOmniAllWeatherApex(unittest.TestCase):
         self.assertAlmostEqual(float(self.live_cfg["omni_pillar_tsmom_weight"]), 0.20, places=4)
         self.assertEqual(int(self.live_cfg["omni_eod_start_et_minutes"]), 935)
         self.assertEqual(int(self.live_cfg["omni_eod_end_et_minutes"]), 958)
-        # All 4 live bleed fixes locked in config.json
-        self.assertGreaterEqual(float(self.live_cfg["options_min_nav_usd"]), 2500.0)
+        # Options NAV floor ($500 cash-backed) + tactical alongside OMNI + live bleed invariants
+        self.assertGreaterEqual(float(self.live_cfg["options_min_nav_usd"]), 500.0)
+        self.assertLessEqual(float(self.live_cfg["options_min_nav_usd"]), 1000.0)
+        self.assertTrue(bool(self.live_cfg.get("high_score_equity_allow_alongside_omni")))
+        self.assertTrue(bool(self.live_cfg.get("high_score_equity_allow_sub2k_swing")))
         self.assertFalse(bool(self.live_cfg["pattern_shape_allow_midday_panic_override"]))
         self.assertTrue(bool(self.live_cfg["pattern_shape_require_above_sma200"]))
         self.assertLessEqual(float(self.live_cfg["pattern_shape_max_single_slot_nav_fraction"]), 0.50)
@@ -327,7 +330,7 @@ class TestOmniAllWeatherApex(unittest.TestCase):
             self.assertTrue(res_eod["market_context"]["use_live_bar"])
             self.assertEqual(res_eod["equity_candidates"], [])
 
-    def test_04_options_paused_below_2500_nav(self) -> None:
+    def test_04_options_nav_gate_blocks_below_floor_and_unlocks_above_500(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / "trading_control").mkdir(parents=True, exist_ok=True)
@@ -343,9 +346,8 @@ class TestOmniAllWeatherApex(unittest.TestCase):
             ctrl = Controller(root, broker)
             authorize_policy(
                 ctrl.ledger, cfg, version="options_breakout_v1", asset="option",
-                strategy_id="options_momentum_breakout", reference="test-opt-pause", status="production",
+                strategy_id="options_momentum_breakout", reference="test-opt-nav-gate", status="production",
             )
-            # Seed a mock option discovery candidate that would otherwise be evaluated
             ctrl.ledger.set("option_discovery", {
                 "observed_at": utcnow(),
                 "candidates": [{"symbol": "SPY", "contract_id": "spy-c-1", "option_type": "call", "ask": 2.0, "bid": 1.98, "strike": 700.0}],
@@ -356,18 +358,32 @@ class TestOmniAllWeatherApex(unittest.TestCase):
                 "is_extended": False, "mins_since_open": 90.0,
                 "observed_at": now_et.astimezone(timezone.utc).isoformat(),
             }
-            acct_small = {
+            # 1) Below options_min_nav_usd ($450 < $500) -> strictly paused (compute_dynamic_options_risk_profile NOT called)
+            acct_tiny = {
                 "account_number": cfg["account_number"], "complete": True, "source": "robinhood", "synthetic": False,
-                "equity": 1183.74, "cash": 1183.74, "buying_power": 1183.74, "unsettled_funds": 0.0,
+                "equity": 450.0, "cash": 450.0, "buying_power": 450.0, "unsettled_funds": 0.0,
                 "account_type": "limited_margin", "limited_margin": True, "option_level": "option_level_2",
                 "positions": {}, "option_positions": {}, "option_exposure": {}, "theme_exposure": {},
                 "planned_risk": 0.0, "options_maximum_loss": 0.0, "orders": [], "quotes": {},
                 "observed_at": utcnow(), "received_at": utcnow(),
             }
-            with patch("trading_control.service.market_session", return_value=sess):
-                props = ctrl._screen_entries_impl(acct_small)
-            self.assertEqual(props, [])
-            self.assertEqual(broker.submitted, [])
+            with patch("trading_control.service.market_session", return_value=sess), \
+                 patch.object(ctrl, "compute_dynamic_options_risk_profile", wraps=ctrl.compute_dynamic_options_risk_profile) as spy_dyn_tiny:
+                props_tiny = ctrl._screen_entries_impl(acct_tiny)
+            self.assertEqual(props_tiny, [])
+            self.assertEqual(spy_dyn_tiny.call_count, 0)
+
+            # 2) Above options_min_nav_usd ($1,153.39 >= $500) -> passes NAV gate and enters options evaluation!
+            acct_live_nav = {
+                **acct_tiny,
+                "equity": 1153.39, "cash": 452.12, "buying_power": 452.12,
+            }
+            with patch("trading_control.service.market_session", return_value=sess), \
+                 patch.object(ctrl, "compute_dynamic_options_risk_profile", wraps=ctrl.compute_dynamic_options_risk_profile) as spy_dyn_ok:
+                ctrl._screen_entries_impl(acct_live_nav)
+            self.assertGreaterEqual(spy_dyn_ok.call_count, 1)
+            dyn_prof = ctrl.compute_dynamic_options_risk_profile(acct_live_nav)
+            self.assertGreaterEqual(float(dyn_prof["per_opt_budget"]), 250.0)
 
     def test_05_controller_e2e_omni_eod_rotation_pdt_lock_and_catastrophic_stop_only(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1009,6 +1025,182 @@ class TestOmniAllWeatherApex(unittest.TestCase):
             self.assertEqual(plan_unfunded["buys"], [])
             self.assertEqual(len(plan_unfunded["unfunded_buys"]), 1)
             self.assertEqual(plan_unfunded["unfunded_buys"][0]["symbol"], "XLP")
+
+    def test_10_uup_low_beta_defensive_recirculates_in_bull_expansion_only(self) -> None:
+        from trading_control.equity_sim_tracker import LOW_BETA_DEFENSIVE_SYMBOLS, evaluate_held_equity_sim_vs_reality
+
+        self.assertIn("UUP", LOW_BETA_DEFENSIVE_SYMBOLS)
+        self.assertIn("SHY", LOW_BETA_DEFENSIVE_SYMBOLS)
+        self.assertIn("TLT", LOW_BETA_DEFENSIVE_SYMBOLS)
+
+        # 1) evaluate_held_equity_sim_vs_reality must NOT shield UUP from recirculation during BULL_EXPANSION
+        sim_bull = evaluate_held_equity_sim_vs_reality(
+            symbol="UUP",
+            quantity=23.0,
+            entry_cost=30.18,
+            bid=30.49,
+            ask=30.50,
+            stop_price=26.56,
+            target_price=31.50,
+            peak_price=30.50,
+            vol20=0.004,
+            live_nlp_score=0.0,
+            fp_drift=0.02,
+            macro_regime="BULL_EXPANSION",
+        )
+        self.assertFalse(bool(sim_bull["protect_from_recirc_trim"]))
+
+        # 2) Controller recirculation trims OMNI UUP in BULL_EXPANSION (p_bull=0.92), blocks in BEAR_DEFENSIVE,
+        #    and strictly respects the <$25k same-day PDT buy shield!
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "trading_control").mkdir(parents=True, exist_ok=True)
+            (root / "database").mkdir(parents=True, exist_ok=True)
+            cfg = copy.deepcopy(self.live_cfg)
+            (root / "trading_control/config.json").write_text(json.dumps(cfg), encoding="utf-8")
+            _seed_bars_db(root / "database/discovery.db", _make_panel(280, "bull"))
+
+            now_iso = utcnow()
+            quotes = {
+                "UUP": {
+                    "symbol": "UUP", "bid": 30.49, "ask": 30.50, "last": 30.49, "previous_close": 30.45,
+                    "observed_at": now_iso, "received_at": now_iso, "source": "robinhood", "synthetic": False,
+                },
+                "NVDA": {
+                    "symbol": "NVDA", "bid": 140.00, "ask": 140.05, "last": 140.02, "previous_close": 137.00,
+                    "observed_at": now_iso, "received_at": now_iso, "source": "robinhood", "synthetic": False,
+                },
+            }
+            broker = _FakeOmniBroker(quotes)
+            ctrl = Controller(root, broker)
+            ctrl.ledger.set("omni_all_weather_positions", {
+                "UUP": {"symbol": "UUP", "session": "2026-12-14", "entry_price": 30.18, "stop_price": 26.56}
+            })
+            ctrl.ledger.set("protection", {
+                "UUP": {
+                    "position_id": "uup-1", "high": 30.50, "stop": 26.56, "target": 32.00,
+                    "is_omni_all_weather": True, "source": "omni_all_weather_trinity",
+                    "protect_from_recirc_trim": True, "gittins_bps_per_hr": 3.95,
+                }
+            })
+            ctrl.ledger.set("held_equity_sim_monitor", {
+                "observed_at": now_iso,
+                "equities": {"UUP": {"protect_from_recirc_trim": True, "gittins_bps_per_hr": 3.95}},
+            })
+            sess = {
+                "open": True, "session": "2026-12-18", "market_hours": "regular_hours",
+                "is_extended": False, "mins_since_open": 120.0, "observed_at": now_iso,
+            }
+            acct = {
+                "account_number": cfg["account_number"], "complete": True, "source": "robinhood", "synthetic": False,
+                "equity": 1153.39, "cash": 452.12, "buying_power": 452.12, "unsettled_funds": 0.0,
+                "unsettled_pending_bp_credit": 0.0, "account_type": "limited_margin", "limited_margin": True,
+                "option_level": "option_level_2", "enable_gittins_rotation": True,
+                "positions": {
+                    "UUP": {"symbol": "UUP", "quantity": 23.0, "sellable": 23.0, "average_cost": 30.18, "market_value": 701.27},
+                },
+                "option_positions": {}, "option_exposure": {}, "theme_exposure": {},
+                "planned_risk": 0.0, "options_maximum_loss": 0.0, "orders": [], "quotes": quotes,
+                "observed_at": now_iso, "received_at": now_iso,
+            }
+
+            # (a) BEAR_DEFENSIVE -> UUP MUST remain protected!
+            ctrl.ledger.set("macro_regime", {"regime": "BEAR_DEFENSIVE", "is_bearish": True, "p_bull": 0.10})
+            res_bear = ctrl._propose_recirculation_trim(
+                acct, 220.0, "NVDA", 0.85, sess, "regular_hours", False, for_option=True, dynamic_scale=1.2,
+            )
+            self.assertIsNone(res_bear)
+            self.assertEqual(broker.submitted, [])
+
+            # (b) BULL_EXPANSION with same-day buy on UUP -> FINRA PDT shield MUST still block!
+            ctrl.ledger.set("macro_regime", {"regime": "BULL_EXPANSION", "is_bearish": False, "p_bull": 0.92})
+            acct_t0 = copy.deepcopy(acct)
+            acct_t0["orders"] = [{
+                "symbol": "UUP", "side": "buy", "state": "filled", "quantity": "23",
+                "cumulative_quantity": "23", "created_at": "2026-12-18T14:35:00+00:00",
+            }]
+            res_t0 = ctrl._propose_recirculation_trim(
+                acct_t0, 220.0, "NVDA", 0.85, sess, "regular_hours", False, for_option=True, dynamic_scale=1.2,
+            )
+            self.assertIsNone(res_t0)
+            self.assertEqual(broker.submitted, [])
+
+            # (c) BULL_EXPANSION (p_bull=0.92) with overnight UUP -> cleanly trims UUP to fund option!
+            res_bull = ctrl._propose_recirculation_trim(
+                acct, 220.0, "NVDA", 0.85, sess, "regular_hours", False, for_option=True, dynamic_scale=1.2,
+            )
+            self.assertIsNotNone(res_bull)
+            self.assertEqual(res_bull["symbol"], "UUP")
+            self.assertEqual(res_bull["result"]["state"], "filled")
+            self.assertGreaterEqual(int(res_bull["trim_qty"]), 7)
+
+    def test_11_tactical_equity_exempt_from_omni_eod_and_sub2k_instant_bp(self) -> None:
+        from trading_control.types import OrderIntent
+
+        now_iso = utcnow()
+        quotes = {
+            "UUP": {"symbol": "UUP", "bid": 30.49, "ask": 30.50, "last": 30.49, "observed_at": now_iso, "received_at": now_iso, "source": "robinhood", "synthetic": False},
+            "NVDA": {"symbol": "NVDA", "bid": 140.00, "ask": 140.05, "last": 140.02, "observed_at": now_iso, "received_at": now_iso, "source": "robinhood", "synthetic": False},
+            "FISV": {"symbol": "FISV", "bid": 49.15, "ask": 49.19, "last": 49.17, "observed_at": now_iso, "received_at": now_iso, "source": "robinhood", "synthetic": False},
+        }
+        # 1) OMNI EOD rebalance exempts active tactical sleeve (NVDA) while still rotating unexempt legacy FISV!
+        plan = plan_omni_rebalance_orders(
+            {"UUP": 0.65},
+            equity=1153.39,
+            avail_cash=150.0,
+            positions={
+                "UUP": {"symbol": "UUP", "quantity": 20.0, "sellable": 20.0, "average_cost": 30.18, "market_value": 609.80},
+                "NVDA": {"symbol": "NVDA", "quantity": 2.0, "sellable": 2.0, "average_cost": 138.00, "market_value": 280.00},
+                "FISV": {"symbol": "FISV", "quantity": 2.0, "sellable": 2.0, "average_cost": 49.50, "market_value": 98.30},
+            },
+            quotes=quotes,
+            exempt_symbols={"NVDA"},
+            rotate_legacy_equities=True,
+        )
+        sell_syms = [s["symbol"] for s in plan["sells"]]
+        self.assertIn("FISV", sell_syms)
+        self.assertNotIn("NVDA", sell_syms)
+        self.assertTrue(any(sk["symbol"] == "NVDA" and sk["reason"] == "tactical_sleeve_exempt" for sk in plan["skipped"]))
+
+        # 2) RiskManager allows sub-$2k tactical swing with instant/uncleared BP when enabled,
+        #    while still rejecting when flag is disabled and still rejecting margin borrowing!
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "trading_control").mkdir(parents=True, exist_ok=True)
+            (root / "database").mkdir(parents=True, exist_ok=True)
+            cfg = copy.deepcopy(self.live_cfg)
+            (root / "trading_control/config.json").write_text(json.dumps(cfg), encoding="utf-8")
+            _seed_bars_db(root / "database/discovery.db", _make_panel(280, "bull"))
+
+            broker = _FakeOmniBroker(quotes)
+            ctrl = Controller(root, broker)
+            ctrl.ledger.register_model("hs_test_v1", "production", {"walk_forward_mean": 0.02, "walk_forward_signals": 50})
+            intent = OrderIntent(
+                "ref-hs-sub2k-1", cfg["account_number"], "equity", "NVDA", "buy", 2, 140.05, "open",
+                "high_score_equity_intraday", "hs_test_v1", theme="ai_semiconductors",
+                expected_net_profit=6.5, stop_price=137.00, planned_loss=6.10,
+                expires_at=(datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(),
+                quote=quotes["NVDA"], market_hours="regular_hours",
+            )
+            # Account with $150 settled cash + $300 unsettled instant proceeds = $450 BP (zero margin!)
+            acct_inst = {
+                "account_number": cfg["account_number"], "complete": True, "source": "robinhood", "synthetic": False,
+                "equity": 1153.39, "cash": 150.00, "unsettled_funds": 300.00, "buying_power": 450.00,
+                "account_type": "limited_margin", "limited_margin": True, "market_regime": "BULL_EXPANSION",
+                "planned_risk": 0.0, "positions": {}, "option_positions": {}, "orders": [],
+                "theme_exposure": {}, "option_exposure": {}, "quotes": quotes,
+                "observed_at": now_iso, "received_at": now_iso,
+            }
+            dec_ok = ctrl.executor.risk.evaluate(intent, acct_inst)
+            self.assertTrue(dec_ok.allowed, f"Expected sub-$2k instant-BP swing allowed, got: {dec_ok.reason}")
+
+            # Disabled sub2k flag -> still enforces FINRA 4210 $2,000 floor!
+            cfg_strict = copy.deepcopy(cfg)
+            cfg_strict["high_score_equity_allow_sub2k_swing"] = False
+            ctrl.executor.risk.reload_config(cfg_strict)
+            dec_strict = ctrl.executor.risk.evaluate(intent, acct_inst)
+            self.assertFalse(dec_strict.allowed)
+            self.assertIn("FINRA 4210", dec_strict.reason)
 
 
 if __name__ == "__main__":

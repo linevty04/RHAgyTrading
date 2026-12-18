@@ -641,6 +641,7 @@ def plan_omni_rebalance_orders(
     quotes: Mapping[str, Mapping[str, Any]],
     pdt_locked_symbols: Iterable[str] = (),
     recently_sold_symbols: Iterable[str] = (),
+    exempt_symbols: Iterable[str] = (),
     rotate_legacy_equities: bool = True,
     min_trade_usd: float = 80.0,
     fee_buffer_frac: float = 0.005,
@@ -651,12 +652,14 @@ def plan_omni_rebalance_orders(
 
     Strictly honors:
       - FINRA <$2,000 PDT T+1 Lock (`pdt_locked_symbols` are NEVER sold on T+0)
+      - Active tactical sleeve exemption (`exempt_symbols` are NEVER auto-liquidated by legacy rotation)
       - Zero same-day churn (`recently_sold_symbols` are NEVER re-bought same day)
       - Regular-hours-only restriction on `UUP`/`VIXY` (never traded in extended hours)
       - Exact integer share counts with `$0` cash floor and small fee buffer (`0.5%`).
     """
     pdt_locked: Set[str] = {str(s).strip().upper() for s in pdt_locked_symbols if s}
     recent_sold: Set[str] = {str(s).strip().upper() for s in recently_sold_symbols if s}
+    exempt_set: Set[str] = {str(s).strip().upper() for s in exempt_symbols if s}
     targets_u: Dict[str, float] = {
         str(k).strip().upper(): min(max_single_slot_frac, max(0.0, _safe_float(v, 0.0)))
         for k, v in (target_weights or {}).items()
@@ -703,6 +706,9 @@ def plan_omni_rebalance_orders(
         if cur_qty <= 0:
             continue
         is_omni_sym = su in OMNI_APEX_TRADABLE_ETFS
+        if su in exempt_set:
+            skipped.append({"symbol": su, "side": "sell", "reason": "tactical_sleeve_exempt"})
+            continue
         if (not is_omni_sym) and (not rotate_legacy_equities):
             continue
         if is_extended and su in OMNI_APEX_REGULAR_HOURS_ONLY:

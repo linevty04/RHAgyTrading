@@ -32,7 +32,8 @@ _LAST_EQ_PRUNE_MONO: float = 0.0
 
 # Low-beta defensive / sleeping cash-proxy symbols eligible for Gittins velocity rotation in non-bearish regimes
 LOW_BETA_DEFENSIVE_SYMBOLS = frozenset({
-    "VZ", "PEP", "ABBV", "ADT", "KDP", "CHD", "D", "EXC", "O", "STZ", "KO", "PG", "JNJ", "T"
+    "VZ", "PEP", "ABBV", "ADT", "KDP", "CHD", "D", "EXC", "O", "STZ", "KO", "PG", "JNJ", "T",
+    "UUP", "SHY", "IEF", "TLT", "LQD", "AGG", "BND", "XLP", "XLU",
 })
 
 
@@ -902,6 +903,9 @@ def evaluate_held_equity_sim_vs_reality(
     vwap_pos = (vwap_deviation is None or _finite(vwap_deviation, 0.0) >= -0.001)
 
     # 1. Sim Runner Extension: let winners run instead of clipping at +0.8%..+1.5% (+$2.67)!
+    # Exclude low-beta defensive cash-proxies (e.g. UUP/SHY/TLT/XLP) from recirculation shielding in BULL_EXPANSION
+    # so capital can rotate out of sleeping defensives into strictly higher-EV options or momentum breakouts.
+    is_low_beta_bull = (sym_u in LOW_BETA_DEFENSIVE_SYMBOLS) and (str(macro_regime or "").upper() == "BULL_EXPANSION")
     if (
         not quote_wide_contaminated
         and pnl_frac >= 0.006
@@ -912,7 +916,7 @@ def evaluate_held_equity_sim_vs_reality(
         action = "sim_runner_extension"
         runner_dip_mult = 1.32 if (z_t >= 1.0 or has_bull_catalyst) else 1.22
         runner_target_mult = 1.28 if (z_t >= 1.0 or has_bull_catalyst) else 1.18
-        protect_from_recirc = True
+        protect_from_recirc = not is_low_beta_bull
         reason_detail = f"outperforming_cone(z={z_t:+.2f},tp_p={live_tp_prob:.2f},G={gittins_bps_hr:+.1f}bps/h)"
 
     # 2. Sim Peak Harvest: bank expanded gains (>= +2.2% live or >= +2.8% MFE with pullback) when velocity rolls over
